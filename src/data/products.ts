@@ -3,6 +3,8 @@ export type CoffeeProduct = {
   title: string;
   price: string;
   imageUrl: string;
+  description?: string;
+  ingredients?: string[];
 };
 
 export type RecentSearch = {

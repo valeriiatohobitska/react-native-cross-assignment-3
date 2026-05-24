@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { fetchCoffeeProduct } from '../api/coffeeApi';
 import { ApplePaySheet } from '../components/ApplePaySheet';
 import { CheckoutHeader } from '../components/CheckoutHeader';
 import { PaymentOption } from '../components/PaymentOption';
@@ -9,7 +10,7 @@ import { PayButton } from '../components/PayButton';
 import { SuccessModal } from '../components/SuccessModal';
 import { SCREENS } from '../constants/screens';
 import { colors, layout, spacing, typography } from '../constants/theme';
-import { coffeeProducts } from '../data/products';
+import { CoffeeProduct } from '../data/products';
 import { HomeStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<HomeStackParamList, typeof SCREENS.CHECKOUT>;
@@ -19,10 +20,29 @@ export function CheckoutScreen({ navigation, route }: Props) {
   const [paymentMethod, setPaymentMethod] = useState<'apple' | 'card'>('apple');
   const [isPaySheetVisible, setIsPaySheetVisible] = useState(false);
   const [isSuccessVisible, setIsSuccessVisible] = useState(false);
-  const product = useMemo(
-    () => coffeeProducts.find(item => item.id === route.params?.productId),
-    [route.params?.productId],
-  );
+  const [product, setProduct] = useState<CoffeeProduct | null>(null);
+  const [isLoadingProduct, setIsLoadingProduct] = useState(true);
+  const [errorMessage, setErrorMessage] = useState('');
+  const productId = route.params?.productId;
+
+  const loadProduct = useCallback(async () => {
+    setIsLoadingProduct(true);
+    setErrorMessage('');
+
+    try {
+      const selectedProduct = await fetchCoffeeProduct(productId);
+      setProduct(selectedProduct);
+    } catch {
+      setErrorMessage('Could not refresh order details.');
+      setProduct(null);
+    } finally {
+      setIsLoadingProduct(false);
+    }
+  }, [productId]);
+
+  useEffect(() => {
+    loadProduct();
+  }, [loadProduct]);
 
   return (
     <View style={styles.root}>
@@ -33,11 +53,18 @@ export function CheckoutScreen({ navigation, route }: Props) {
         <CheckoutHeader onBack={() => navigation.goBack()} />
         <View style={styles.checkoutCopy}>
           <Text style={styles.checkoutTitle}>Choose a payment method</Text>
-          <Text style={styles.checkoutDescription}>
-            {product
-              ? `You are ordering ${product.title} for ${product.price}.`
-              : 'Product id was not passed, so the order will be reviewed before payment.'}
-          </Text>
+          {isLoadingProduct ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color={colors.coffee} />
+              <Text style={styles.checkoutDescription}>Loading order details...</Text>
+            </View>
+          ) : (
+            <Text style={styles.checkoutDescription}>
+              {product
+                ? `You are ordering ${product.title} for ${product.price}.`
+                : errorMessage || 'Product id was not passed, so the order will be reviewed before payment.'}
+            </Text>
+          )}
         </View>
         <View style={styles.paymentStack}>
           <PaymentOption
@@ -111,6 +138,12 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     marginTop: spacing.sm,
     maxWidth: 320,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
   },
   paymentStack: {
     gap: spacing.lg,
